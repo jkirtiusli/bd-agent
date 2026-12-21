@@ -68,8 +68,18 @@ function Ping($sufijo) {
         if ($null -eq $url) { $url = "" }
         $url = $url.Trim().TrimEnd("/")
         if (-not $url) { Log "ping: ping-url.txt esta vacio, se omite"; return }
-        [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
-        Invoke-WebRequest -UseBasicParsing -TimeoutSec 15 -Uri ($url + $sufijo) | Out-Null
+        # curl.exe y no Invoke-WebRequest: corriendo como SYSTEM en pc-astillas-2,
+        # Invoke-WebRequest se colgo mas de 6 minutos sin respetar -TimeoutSec
+        # (2026-12-21); curl.exe con -m corta a los 15 s. Viene con Windows 10/11.
+        $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
+        if ($curl) {
+            & $curl.Source -fsS -m 15 --retry 2 -o NUL ($url + $sufijo) 2>&1 | Out-Null
+            if ($LASTEXITCODE -ne 0) { Log ("ping fallo (curl {0}), no cambia el resultado" -f $LASTEXITCODE); return }
+        }
+        else {
+            [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
+            Invoke-WebRequest -UseBasicParsing -TimeoutSec 15 -Uri ($url + $sufijo) | Out-Null
+        }
         Log "ping enviado$sufijo"
     }
     catch {
